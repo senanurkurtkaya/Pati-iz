@@ -1,0 +1,124 @@
+# Pati İz yerel geliştirme ortamı.
+# Kullanım (devops/ klasöründe):  cp .env.example .env && docker compose up --build
+name: pati-iz
+
+x-minio-image: &minio-image
+  # Resmî minio/minio imajları artık Docker Hub'da yayınlanmıyor. Chainguard'ın upstream kaynaktan
+  # derlediği imaj digest ile sabitlendi (içinde `mc` istemcisi de var).
+  image: cgr.dev/chainguard/minio@sha256:a297e7c5e7f9f28dc7915cccf952f9a0acda26a1e22f667a502b1c751eee7096
+
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB tanımlı değil}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER tanımlı değil}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD tanımlı değil}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  minio:
+    <<: *minio-image
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER tanımlı değil}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD tanımlı değil}
+      # Yalnız konteyner içindeki healthcheck için.
+      MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@localhost:9000
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-59000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-59001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  # Bucket'ı ve uygulama kullanıcısını kurup çıkar. Tekrar çalıştırmak güvenlidir.
+  minio-init:
+    <<: *minio-image
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000
+      MINIO_BUCKET: ${MINIO_BUCKET:?MINIO_BUCKET tanımlı değil}
+      MINIO_APP_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY:?MINIO_APP_ACCESS_KEY tanımlı değil}
+      MINIO_APP_SECRET_KEY: ${MINIO_APP_SECRET_KEY:?MINIO_APP_SECRET_KEY tanımlı değil}
+    volumes:
+      - ./minio/init.sh:/init/init.sh:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Storage__ServiceUrl: http://minio:9000
+      Storage__Bucket: ${MINIO_BUCKET}
+      Storage__AccessKey: ${MINIO_APP_ACCESS_KEY}
+      Storage__SecretKey: ${MINIO_APP_SECRET_KEY}
+      Database__ApplyMigrationsOnStartup: "true"
+      # API tarayıcıya yalnız frontend proxy'si üzerinden açılır; doğrudan port yalnız 127.0.0.1'de.
+      ReverseProxy__TrustAllProxies: "true"
+      # Yerel HTTP için .env'de false; TLS arkasında true yapın.
+      Auth__SecureCookies: ${AUTH_SECURE_COOKIES:-true}
+      Http__RequireHttps: ${HTTP_REQUIRE_HTTPS:-true}
+      RateLimiting__SightingPermitLimit: ${SIGHTING_RATE_LIMIT:-5}
+      RateLimiting__SightingWindowMinutes: ${SIGHTING_RATE_WINDOW_MINUTES:-10}
+    ports:
+      # Geliştiricinin API'yi doğrudan incelemesi için.
+      - "127.0.0.1:${API_PORT:-5080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      # Tarayıcı yalnız frontend origin'ini görür; /api/* istekleri sunucu tarafında bu adrese iletilir.
+      API_INTERNAL_URL: http://api:8080
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  postgres-data:
+  minio-data:

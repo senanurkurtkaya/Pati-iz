@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Leaflet kontrolleri sayfa başlığının altında kalsın. */
+.leaflet-container {
+  z-index: 0;
+  font: inherit;
+}

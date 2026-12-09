@@ -1,0 +1,36 @@
+# --- Sırlar ve yerel ortam ---
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+appsettings.*.local.json
+
+# --- .NET ---
+bin/
+obj/
+TestResults/
+publish/
+coverage/
+*.log
+*.user
+*.suo
+.vs/
+*.DotSettings.user
+
+# --- Node / Next.js ---
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# --- Claude Code yerel ayarları ---
+.claude/settings.local.json
+
+# --- Editör / işletim sistemi ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
