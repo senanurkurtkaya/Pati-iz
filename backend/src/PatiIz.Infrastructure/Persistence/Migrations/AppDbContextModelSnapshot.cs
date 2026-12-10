@@ -21,6 +21,7 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
@@ -47,166 +48,181 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                     b.ToTable("data_protection_keys", (string)null);
                 });
 
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
+            modelBuilder.Entity("PatiIz.Application.Accounts.AuthSession", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<string>("ConcurrencyStamp")
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<DateTime>("LastRenewedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_renewed_at_utc");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("subject");
+
+                    b.Property<byte[]>("Ticket")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("ticket");
+
+                    b.HasKey("Id")
+                        .HasName("pk_auth_sessions");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("ix_auth_sessions_expires_at_utc");
+
+                    b.HasIndex("Subject")
+                        .HasDatabaseName("ix_auth_sessions_subject");
+
+                    b.ToTable("auth_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("PatiIz.Application.Accounts.OwnerProfile", b =>
+                {
+                    b.Property<string>("Subject")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("subject");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_verified");
+
+                    b.Property<DateTime>("LastSignInAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sign_in_at_utc");
+
+                    b.HasKey("Subject")
+                        .HasName("pk_owner_profiles");
+
+                    b.ToTable("owner_profiles", (string)null);
+                });
+
+            modelBuilder.Entity("PatiIz.Application.Cases.CaseViewCounter", b =>
+                {
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<long>("Views")
+                        .HasColumnType("bigint")
+                        .HasColumnName("views");
+
+                    b.HasKey("CaseId")
+                        .HasName("pk_case_view_counters");
+
+                    b.ToTable("case_view_counters", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_case_view_counters_views", "views >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PatiIz.Application.Notifications.CaseNotificationState", b =>
+                {
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTime?>("DigestDueAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("digest_due_at_utc");
+
+                    b.Property<DateTime?>("LastSentAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sent_at_utc");
+
+                    b.Property<DateTime?>("NotifiedThroughUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notified_through_utc");
+
+                    b.Property<uint>("Version")
                         .IsConcurrencyToken()
-                        .HasColumnType("text")
-                        .HasColumnName("concurrency_stamp");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
-                    b.Property<string>("Name")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("name");
+                    b.HasKey("CaseId")
+                        .HasName("pk_case_notification_states");
 
-                    b.Property<string>("NormalizedName")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("normalized_name");
-
-                    b.HasKey("Id")
-                        .HasName("pk_asp_net_roles");
-
-                    b.HasIndex("NormalizedName")
-                        .IsUnique()
-                        .HasDatabaseName("RoleNameIndex");
-
-                    b.ToTable("AspNetRoles", (string)null);
+                    b.ToTable("case_notification_states", (string)null);
                 });
 
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
+            modelBuilder.Entity("PatiIz.Application.Outbox.OutboxMessage", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("ClaimType")
-                        .HasColumnType("text")
-                        .HasColumnName("claim_type");
-
-                    b.Property<string>("ClaimValue")
-                        .HasColumnType("text")
-                        .HasColumnName("claim_value");
-
-                    b.Property<Guid>("RoleId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("role_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_asp_net_role_claims");
-
-                    b.HasIndex("RoleId")
-                        .HasDatabaseName("ix_asp_net_role_claims_role_id");
-
-                    b.ToTable("AspNetRoleClaims", (string)null);
-                });
-
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<int>("Attempts")
                         .HasColumnType("integer")
-                        .HasColumnName("id");
+                        .HasColumnName("attempts");
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<DateTime>("AvailableAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("available_at_utc");
 
-                    b.Property<string>("ClaimType")
-                        .HasColumnType("text")
-                        .HasColumnName("claim_type");
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
 
-                    b.Property<string>("ClaimValue")
-                        .HasColumnType("text")
-                        .HasColumnName("claim_value");
+                    b.Property<DateTime?>("FailedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failed_at_utc");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("last_error");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<DateTime?>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at_utc");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("type");
 
                     b.HasKey("Id")
-                        .HasName("pk_asp_net_user_claims");
+                        .HasName("pk_outbox_messages");
 
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_asp_net_user_claims_user_id");
+                    b.HasIndex("AvailableAtUtc")
+                        .HasDatabaseName("ix_outbox_messages_pending")
+                        .HasFilter("processed_at_utc IS NULL AND failed_at_utc IS NULL");
 
-                    b.ToTable("AspNetUserClaims", (string)null);
-                });
+                    b.HasIndex("ProcessedAtUtc")
+                        .HasDatabaseName("ix_outbox_messages_processed_at_utc")
+                        .HasFilter("processed_at_utc IS NOT NULL");
 
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
-                {
-                    b.Property<string>("LoginProvider")
-                        .HasColumnType("text")
-                        .HasColumnName("login_provider");
-
-                    b.Property<string>("ProviderKey")
-                        .HasColumnType("text")
-                        .HasColumnName("provider_key");
-
-                    b.Property<string>("ProviderDisplayName")
-                        .HasColumnType("text")
-                        .HasColumnName("provider_display_name");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("LoginProvider", "ProviderKey")
-                        .HasName("pk_asp_net_user_logins");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_asp_net_user_logins_user_id");
-
-                    b.ToTable("AspNetUserLogins", (string)null);
-                });
-
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<System.Guid>", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<Guid>("RoleId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("role_id");
-
-                    b.HasKey("UserId", "RoleId")
-                        .HasName("pk_asp_net_user_roles");
-
-                    b.HasIndex("RoleId")
-                        .HasDatabaseName("ix_asp_net_user_roles_role_id");
-
-                    b.ToTable("AspNetUserRoles", (string)null);
-                });
-
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<string>("LoginProvider")
-                        .HasColumnType("text")
-                        .HasColumnName("login_provider");
-
-                    b.Property<string>("Name")
-                        .HasColumnType("text")
-                        .HasColumnName("name");
-
-                    b.Property<string>("Value")
-                        .HasColumnType("text")
-                        .HasColumnName("value");
-
-                    b.HasKey("UserId", "LoginProvider", "Name")
-                        .HasName("pk_asp_net_user_tokens");
-
-                    b.ToTable("AspNetUserTokens", (string)null);
+                    b.ToTable("outbox_messages", (string)null);
                 });
 
             modelBuilder.Entity("PatiIz.Domain.Cases.SearchCase", b =>
@@ -215,15 +231,39 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTime>("ActiveSinceUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("active_since_utc");
+
                     b.Property<string>("AreaName")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("area_name");
 
+                    b.Property<string>("AreaSearchKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("area_search_key");
+
                     b.Property<DateTime?>("ClosedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at_utc");
+
+                    b.Property<DateTime?>("ContactConsentAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("contact_consent_at_utc");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("contact_email");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("contact_phone");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -243,9 +283,21 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                         .HasColumnType("geography (point, 4326)")
                         .HasColumnName("last_seen_location");
 
-                    b.Property<Guid>("OwnerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("owner_id");
+                    b.Property<bool>("ListedPublicly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("listed_publicly");
+
+                    b.Property<bool>("NotifyOnNewSightings")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_on_new_sightings");
+
+                    b.Property<string>("OwnerSub")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("owner_sub");
 
                     b.Property<string>("PetName")
                         .IsRequired()
@@ -259,11 +311,25 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(14)")
                         .HasColumnName("public_id");
 
+                    b.Property<string>("RemovalReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("removal_reason");
+
+                    b.Property<string>("RemovedBySub")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("removed_by_sub");
+
                     b.Property<string>("Species")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("species");
+
+                    b.Property<DateTime?>("StaleReminderSentAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stale_reminder_sent_at_utc");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -280,6 +346,17 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_search_cases");
 
+                    b.HasIndex("ActiveSinceUtc")
+                        .HasDatabaseName("ix_search_cases_active_since_utc")
+                        .HasFilter("status = 'Open'");
+
+                    b.HasIndex("AreaSearchKey")
+                        .HasDatabaseName("ix_search_cases_area_search")
+                        .HasFilter("status = 'Open' AND listed_publicly");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("AreaSearchKey"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("AreaSearchKey"), new[] { "gin_trgm_ops" });
+
                     b.HasIndex("LastSeenLocation")
                         .HasDatabaseName("ix_search_cases_last_seen_location");
 
@@ -289,16 +366,25 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_search_cases_public_id");
 
-                    b.HasIndex("OwnerId", "CreatedAtUtc")
-                        .HasDatabaseName("ix_search_cases_owner_id_created_at_utc");
+                    b.HasIndex("CreatedAtUtc", "PublicId")
+                        .IsDescending()
+                        .HasDatabaseName("ix_search_cases_open_listing")
+                        .HasFilter("status = 'Open' AND listed_publicly");
+
+                    b.HasIndex("OwnerSub", "CreatedAtUtc")
+                        .HasDatabaseName("ix_search_cases_owner_sub_created_at_utc");
 
                     b.ToTable("search_cases", null, t =>
                         {
                             t.HasCheckConstraint("ck_search_cases_closed_at", "(status = 'Open' AND closed_at_utc IS NULL) OR (status <> 'Open' AND closed_at_utc IS NOT NULL)");
 
+                            t.HasCheckConstraint("ck_search_cases_contact_consent", "(contact_phone IS NULL AND contact_email IS NULL) OR contact_consent_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_search_cases_removal", "status <> 'Removed' OR removal_reason IS NOT NULL");
+
                             t.HasCheckConstraint("ck_search_cases_species", "species IN ('Cat','Dog')");
 
-                            t.HasCheckConstraint("ck_search_cases_status", "status IN ('Open','Found','Closed')");
+                            t.HasCheckConstraint("ck_search_cases_status", "status IN ('Open','Found','Closed','Archived','Removed')");
                         });
                 });
 
@@ -369,7 +455,7 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("PatiIz.Domain.Sightings.Sighting", b =>
+            modelBuilder.Entity("PatiIz.Domain.Moderation.CaseReport", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
@@ -383,15 +469,84 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
 
-                    b.Property<Point>("Location")
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Reason")
                         .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Resolution")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("resolution");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at_utc");
+
+                    b.Property<string>("ResolvedBySub")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("resolved_by_sub");
+
+                    b.HasKey("Id")
+                        .HasName("pk_case_reports");
+
+                    b.HasIndex("CaseId")
+                        .HasDatabaseName("ix_case_reports_case_id");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("ix_case_reports_pending")
+                        .HasFilter("resolved_at_utc IS NULL");
+
+                    b.ToTable("case_reports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_case_reports_reason", "reason IN ('Fake','Inappropriate','AlreadyFound','Duplicate','Other')");
+
+                            t.HasCheckConstraint("ck_case_reports_resolution", "(resolved_at_utc IS NULL AND resolution IS NULL) OR (resolved_at_utc IS NOT NULL AND resolution IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("PatiIz.Domain.Sightings.Sighting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTime?>("ContactConsentAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("contact_consent_at_utc");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Point>("Location")
                         .HasColumnType("geography (point, 4326)")
                         .HasColumnName("location");
+
+                    b.Property<DateTime?>("LocationErasedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("location_erased_at_utc");
 
                     b.Property<string>("Note")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("note");
+
+                    b.Property<string>("ReporterContact")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("reporter_contact");
 
                     b.Property<DateTime>("SeenAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -416,160 +571,32 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
 
                     b.ToTable("sightings", null, t =>
                         {
+                            t.HasCheckConstraint("ck_sightings_contact_consent", "reporter_contact IS NULL OR contact_consent_at_utc IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_sightings_location_erased", "location IS NOT NULL OR location_erased_at_utc IS NOT NULL");
+
                             t.HasCheckConstraint("ck_sightings_status", "status IN ('Pending','Relevant','Dismissed')");
                         });
                 });
 
-            modelBuilder.Entity("PatiIz.Infrastructure.Identity.AppUser", b =>
+            modelBuilder.Entity("PatiIz.Application.Cases.CaseViewCounter", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<int>("AccessFailedCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("access_failed_count");
-
-                    b.Property<string>("ConcurrencyStamp")
-                        .IsConcurrencyToken()
-                        .HasColumnType("text")
-                        .HasColumnName("concurrency_stamp");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at_utc");
-
-                    b.Property<string>("Email")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("email");
-
-                    b.Property<bool>("EmailConfirmed")
-                        .HasColumnType("boolean")
-                        .HasColumnName("email_confirmed");
-
-                    b.Property<bool>("LockoutEnabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("lockout_enabled");
-
-                    b.Property<DateTimeOffset?>("LockoutEnd")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("lockout_end");
-
-                    b.Property<string>("NormalizedEmail")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("normalized_email");
-
-                    b.Property<string>("NormalizedUserName")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("normalized_user_name");
-
-                    b.Property<string>("PasswordHash")
-                        .HasColumnType("text")
-                        .HasColumnName("password_hash");
-
-                    b.Property<string>("PhoneNumber")
-                        .HasColumnType("text")
-                        .HasColumnName("phone_number");
-
-                    b.Property<bool>("PhoneNumberConfirmed")
-                        .HasColumnType("boolean")
-                        .HasColumnName("phone_number_confirmed");
-
-                    b.Property<string>("SecurityStamp")
-                        .HasColumnType("text")
-                        .HasColumnName("security_stamp");
-
-                    b.Property<bool>("TwoFactorEnabled")
-                        .HasColumnType("boolean")
-                        .HasColumnName("two_factor_enabled");
-
-                    b.Property<string>("UserName")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("user_name");
-
-                    b.HasKey("Id")
-                        .HasName("pk_users");
-
-                    b.HasIndex("NormalizedEmail")
-                        .HasDatabaseName("EmailIndex");
-
-                    b.HasIndex("NormalizedUserName")
-                        .IsUnique()
-                        .HasDatabaseName("UserNameIndex");
-
-                    b.ToTable("users", (string)null);
-                });
-
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
-                {
-                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
-                        .WithMany()
-                        .HasForeignKey("RoleId")
+                    b.HasOne("PatiIz.Domain.Cases.SearchCase", null)
+                        .WithOne()
+                        .HasForeignKey("PatiIz.Application.Cases.CaseViewCounter", "CaseId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_asp_net_role_claims_asp_net_roles_role_id");
+                        .HasConstraintName("fk_case_view_counters_cases_case_id");
                 });
 
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
+            modelBuilder.Entity("PatiIz.Application.Notifications.CaseNotificationState", b =>
                 {
-                    b.HasOne("PatiIz.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
+                    b.HasOne("PatiIz.Domain.Cases.SearchCase", null)
+                        .WithOne()
+                        .HasForeignKey("PatiIz.Application.Notifications.CaseNotificationState", "CaseId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_asp_net_user_claims_asp_net_users_user_id");
-                });
-
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
-                {
-                    b.HasOne("PatiIz.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_asp_net_user_logins_asp_net_users_user_id");
-                });
-
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserRole<System.Guid>", b =>
-                {
-                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
-                        .WithMany()
-                        .HasForeignKey("RoleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_asp_net_user_roles_asp_net_roles_role_id");
-
-                    b.HasOne("PatiIz.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_asp_net_user_roles_asp_net_users_user_id");
-                });
-
-            modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
-                {
-                    b.HasOne("PatiIz.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_asp_net_user_tokens_asp_net_users_user_id");
-                });
-
-            modelBuilder.Entity("PatiIz.Domain.Cases.SearchCase", b =>
-                {
-                    b.HasOne("PatiIz.Infrastructure.Identity.AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_search_cases_users_owner_id");
+                        .HasConstraintName("fk_case_notification_states_cases_case_id");
                 });
 
             modelBuilder.Entity("PatiIz.Domain.Media.MediaAsset", b =>
@@ -585,6 +612,16 @@ namespace PatiIz.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SightingId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_media_assets_sightings_sighting_id");
+                });
+
+            modelBuilder.Entity("PatiIz.Domain.Moderation.CaseReport", b =>
+                {
+                    b.HasOne("PatiIz.Domain.Cases.SearchCase", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_reports_cases_case_id");
                 });
 
             modelBuilder.Entity("PatiIz.Domain.Sightings.Sighting", b =>

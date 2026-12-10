@@ -1,20 +1,28 @@
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using PatiIz.Api.Contracts;
 using PatiIz.Api.Http;
-using PatiIz.Infrastructure.Identity;
+using PatiIz.Application.Accounts;
+using PatiIz.Application.Notifications;
 
 namespace PatiIz.Api.Controllers;
 
+/// <summary>
+/// BFF kimlik uçları. Giriş, kayıt, şifre sıfırlama, e-posta doğrulama ve kaba kuvvet koruması
+/// Keycloak'tadır; API yalnız OIDC akışını başlatır, oturum çerezini verir ve kapatır.
+/// </summary>
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(
-    UserManager<AppUser> users,
-    SignInManager<AppUser> signIn,
     IAntiforgery antiforgery,
+    AccountDeletionService accountDeletion,
+    IOptions<AuthOptions> authOptions,
+    IOptions<AppLinkOptions> links,
+    IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
     TimeProvider clock) : ControllerBase
 {
     /// <summary>
@@ -28,65 +36,87 @@ public sealed class AuthController(
         return new CsrfTokenResponse(tokens.RequestToken!, tokens.HeaderName!);
     }
 
-    [HttpPost("register")]
-    [EnableRateLimiting(RateLimitPolicies.Auth)]
-    public async Task<ActionResult<CurrentUserResponse>> Register(RegisterRequest request)
-    {
-        var email = request.Email.Trim();
-        var user = new AppUser { UserName = email, Email = email, CreatedAtUtc = clock.GetUtcNow().UtcDateTime };
-        var result = await users.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
-        {
-            foreach (var error in result.Errors)
-                ModelState.AddModelError(error.Code.Contains("Password") ? "password" : "email", Translate(error));
-            return ValidationProblem(ModelState);
-        }
+    /// <summary>
+    /// Keycloak giriş sayfasına yönlendirir (tam sayfa gezinme). <paramref name="reauth"/> hassas işlemlerden
+    /// önce şifrenin yeniden sorulmasını zorlar.
+    /// </summary>
+    [HttpGet("login")]
+    public IActionResult Login(string? returnUrl, bool reauth = false) =>
+        Challenge(Properties(returnUrl, flow: "login", reauth), AuthSetup.OidcScheme);
 
-        await signIn.SignInAsync(user, isPersistent: true);
-        return StatusCode(StatusCodes.Status201Created, new CurrentUserResponse(user.Id, user.Email!));
-    }
+    /// <summary>Keycloak kayıt sayfasına yönlendirir; e-posta doğrulandıktan sonra uygulamaya döner.</summary>
+    [HttpGet("register")]
+    public IActionResult Register(string? returnUrl) =>
+        Challenge(Properties(returnUrl, flow: "register", reauth: false), AuthSetup.OidcScheme);
 
-    [HttpPost("login")]
-    [EnableRateLimiting(RateLimitPolicies.Auth)]
-    public async Task<ActionResult<CurrentUserResponse>> Login(LoginRequest request)
-    {
-        var user = await users.FindByEmailAsync(request.Email.Trim());
-        if (user is not null)
-        {
-            var result = await signIn.PasswordSignInAsync(user, request.Password, isPersistent: true, lockoutOnFailure: true);
-            if (result.Succeeded) return new CurrentUserResponse(user.Id, user.Email!);
-            if (result.IsLockedOut)
-                return Problem(statusCode: 429, title: "Hesap geçici olarak kilitlendi",
-                    detail: "Çok fazla hatalı deneme yapıldı. Birkaç dakika sonra tekrar deneyin.");
-        }
-
-        return Problem(statusCode: 401, title: "Giriş başarısız", detail: "E-posta veya şifre hatalı.");
-    }
-
+    /// <summary>
+    /// Uygulama oturumunu kapatır ve tarayıcının açacağı Keycloak çıkış adresini döner (SSO oturumu da kapanır).
+    /// </summary>
     [HttpPost("logout")]
-    [Authorize]
-    public async Task<IActionResult> Logout()
+    public async Task<ActionResult<LogoutResponse>> Logout(CancellationToken ct)
     {
-        await signIn.SignOutAsync();
-        return NoContent();
+        var current = await HttpContext.AuthenticateAsync(AuthSetup.CookieScheme);
+        var idToken = current.Properties?.GetTokenValue("id_token");
+        await HttpContext.SignOutAsync(AuthSetup.CookieScheme);
+
+        var home = links.Value.Link("/");
+        var options = oidcOptions.Get(AuthSetup.OidcScheme);
+        string? endSession = null;
+        try
+        {
+            endSession = (await options.ConfigurationManager!.GetConfigurationAsync(ct)).EndSessionEndpoint;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // Keycloak'a ulaşılamıyor: yerel oturum yine de kapandı.
+        }
+        if (string.IsNullOrEmpty(endSession) || !current.Succeeded) return new LogoutResponse(home);
+
+        var query = new Dictionary<string, string?>
+        {
+            ["client_id"] = options.ClientId,
+            ["post_logout_redirect_uri"] = home,
+            ["id_token_hint"] = idToken,
+        };
+        return new LogoutResponse(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(endSession,
+            query.Where(p => p.Value is not null)!));
     }
 
     [HttpGet("me")]
     [Authorize]
-    public async Task<ActionResult<CurrentUserResponse>> Me()
+    public ActionResult<CurrentUserResponse> Me() => new CurrentUserResponse(User.GetSubject(), User.GetEmail());
+
+    /// <summary>
+    /// KVKK: hesabı ve hesaba bağlı tüm vakaları, ihbarları, fotoğrafları ve oturumları siler; hesabı Keycloak'tan
+    /// kaldırır. Son birkaç dakika içinde yeniden giriş yapılmış olmalıdır (<c>/api/auth/login?reauth=true</c>).
+    /// </summary>
+    [HttpPost("account/delete")]
+    [Authorize]
+    public async Task<IActionResult> DeleteAccount(CancellationToken ct)
     {
-        var user = await users.GetUserAsync(User);
-        if (user is null) return Unauthorized();
-        return new CurrentUserResponse(user.Id, user.Email!);
+        var authTime = User.GetAuthTime();
+        var window = TimeSpan.FromMinutes(authOptions.Value.ReauthenticationMinutes);
+        if (authTime is null || clock.GetUtcNow() - authTime.Value > window)
+        {
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Yeniden giriş gerekli",
+                detail: "Güvenliğiniz için hesabınızı silmeden önce şifrenizle yeniden giriş yapın.",
+                extensions: new Dictionary<string, object?> { ["code"] = "reauthentication_required" });
+        }
+
+        await accountDeletion.DeleteAsync(User.GetSubject(), ct);
+        await HttpContext.SignOutAsync(AuthSetup.CookieScheme);
+        return NoContent();
     }
 
-    private static string Translate(IdentityError error) => error.Code switch
+    private static AuthenticationProperties Properties(string? returnUrl, string flow, bool reauth)
     {
-        "DuplicateUserName" or "DuplicateEmail" => "Bu e-posta ile zaten bir hesap var.",
-        "InvalidEmail" or "InvalidUserName" => "Geçerli bir e-posta girin.",
-        "PasswordTooShort" => "Şifre en az 8 karakter olmalı.",
-        "PasswordRequiresDigit" => "Şifre en az bir rakam içermeli.",
-        "PasswordRequiresLower" => "Şifre en az bir küçük harf içermeli.",
-        _ => error.Description,
-    };
+        var properties = new OpenIdConnectChallengeProperties { RedirectUri = AuthSetup.SafeReturnPath(returnUrl) };
+        properties.Items[AuthSetup.FlowItem] = flow;
+        if (reauth)
+        {
+            properties.Prompt = "login";
+            properties.MaxAge = TimeSpan.Zero;
+        }
+        return properties;
+    }
 }

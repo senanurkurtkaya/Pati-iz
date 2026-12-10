@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ApiError, apiFetch, postJson, resetCsrfToken } from "@/lib/api";
-import type { CurrentUser } from "@/lib/types";
+import { apiFetch, postJson, resetCsrfToken } from "@/lib/api";
+import type { CurrentUser, LogoutResponse } from "@/lib/types";
 
 type AuthState =
   | { status: "loading"; user: null }
@@ -11,9 +11,10 @@ type AuthState =
 
 interface AuthContextValue {
   state: AuthState;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string) => Promise<void>;
+  /** Uygulama oturumunu kapatır ve Keycloak oturumunu da kapatmak için oraya gider. */
   logout: () => Promise<void>;
+  /** Son 5 dakikada giriş yapılmamışsa API 403 `reauthentication_required` döner (çağıran yönetir). */
+  deleteAccount: () => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -27,9 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const user = await apiFetch<CurrentUser>("/api/auth/me");
       setState({ status: "authenticated", user });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) setState({ status: "anonymous", user: null });
-      else setState({ status: "anonymous", user: null });
+    } catch {
+      setState({ status: "anonymous", user: null });
     }
   }, []);
 
@@ -43,20 +43,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       refresh,
-      async login(email, password) {
-        const user = await postJson<CurrentUser>("/api/auth/login", { email, password });
-        resetCsrfToken(); // token kimliğe bağlı
-        setState({ status: "authenticated", user });
-      },
-      async register(email, password) {
-        const user = await postJson<CurrentUser>("/api/auth/register", { email, password });
-        resetCsrfToken();
-        setState({ status: "authenticated", user });
-      },
       async logout() {
-        await postJson<void>("/api/auth/logout", {});
+        let logoutUrl = "/";
+        try {
+          logoutUrl = (await postJson<LogoutResponse>("/api/auth/logout", {})).logoutUrl;
+        } catch {
+          // Uygulama oturumu kapatılamadıysa yine de ana sayfaya dön; /api/auth/me durumu gösterir.
+        }
         resetCsrfToken();
         setState({ status: "anonymous", user: null });
+        window.location.assign(logoutUrl);
+      },
+      async deleteAccount() {
+        await postJson<void>("/api/auth/account/delete", {});
+        resetCsrfToken();
+        // Durum burada değiştirilmez: çağıran tam sayfa yükleme yapar (panel yönlendirmesiyle yarış olmasın).
       },
     }),
     [state, refresh],

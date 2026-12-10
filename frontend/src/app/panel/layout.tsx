@@ -6,6 +6,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/** Panel sayfaları okunabilir bir genişlikte (formlar ve vaka ayrıntısı). */
 export default function PanelLayout({ children }: LayoutProps<"/panel">) {
-  return <RequireAuth>{children}</RequireAuth>;
+  return (
+    <div className="mx-auto w-full max-w-3xl">
+      <RequireAuth>{children}</RequireAuth>
+    </div>
+  );
 }

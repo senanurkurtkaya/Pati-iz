@@ -7,7 +7,10 @@ namespace PatiIz.Api.Http;
 public static class RateLimitPolicies
 {
     public const string Sightings = "sightings";
-    public const string Auth = "auth";
+    public const string Search = "search";
+    public const string Contact = "contact";
+    public const string Views = "views";
+    public const string Reports = "reports";
 }
 
 public sealed class RateLimitOptions
@@ -20,8 +23,22 @@ public sealed class RateLimitOptions
 
     /// <summary>IP'den bağımsız, vaka başına pencere içindeki toplam ihbar tavanı.</summary>
     public int SightingPerCasePermitLimit { get; set; } = 60;
-    public int AuthPermitLimit { get; set; } = 10;
-    public int AuthWindowMinutes { get; set; } = 1;
+
+    /// <summary>"Bir hayvan gördüm" araması: IP başına dakikadaki istek.</summary>
+    public int SearchPermitLimit { get; set; } = 30;
+    public int SearchWindowMinutes { get; set; } = 1;
+
+    /// <summary>İlan sahibinin iletişim bilgisini gösterme: IP başına saatte (numara toplamayı zorlaştırır).</summary>
+    public int ContactPermitLimit { get; set; } = 20;
+    public int ContactWindowMinutes { get; set; } = 60;
+
+    /// <summary>Görüntülenme sayacı: IP başına dakikada.</summary>
+    public int ViewPermitLimit { get; set; } = 30;
+    public int ViewWindowMinutes { get; set; } = 1;
+
+    /// <summary>İlan bildirimi: IP başına saatte.</summary>
+    public int ReportPermitLimit { get; set; } = 10;
+    public int ReportWindowMinutes { get; set; } = 60;
 }
 
 public static class RateLimitingSetup
@@ -34,7 +51,10 @@ public static class RateLimitingSetup
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             limiter.AddPolicy(RateLimitPolicies.Sightings, ctx => PerIp(ctx, options.SightingPermitLimit, options.SightingWindowMinutes));
-            limiter.AddPolicy(RateLimitPolicies.Auth, ctx => PerIp(ctx, options.AuthPermitLimit, options.AuthWindowMinutes));
+            limiter.AddPolicy(RateLimitPolicies.Search, ctx => PerIp(ctx, options.SearchPermitLimit, options.SearchWindowMinutes));
+            limiter.AddPolicy(RateLimitPolicies.Contact, ctx => PerIp(ctx, options.ContactPermitLimit, options.ContactWindowMinutes));
+            limiter.AddPolicy(RateLimitPolicies.Views, ctx => PerIp(ctx, options.ViewPermitLimit, options.ViewWindowMinutes));
+            limiter.AddPolicy(RateLimitPolicies.Reports, ctx => PerIp(ctx, options.ReportPermitLimit, options.ReportWindowMinutes));
 
             // İkinci savunma hattı: IP sahteciliğinden bağımsız olarak tek bir vakaya gelen ihbar akışını sınırlar.
             limiter.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>

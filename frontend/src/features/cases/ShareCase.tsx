@@ -29,12 +29,32 @@ export function ShareCase({ publicId, petName }: { publicId: string; petName: st
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#25D366] px-4 py-2 text-sm font-semibold text-white hover:brightness-95"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#25D366] px-4 py-2 text-sm font-semibold text-stone-950 hover:brightness-95"
         >
           WhatsApp&apos;ta paylaş
         </a>
         <CopyLinkButton url={url} />
       </div>
+    </div>
+  );
+}
+
+/** Ziyaretçiler için sade paylaşım düğmeleri (ilan sayfası). */
+export function ShareButtons({ publicId, petName }: { publicId: string; petName: string }) {
+  const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => "");
+  const url = `${origin}/kayip/${publicId}`;
+  const message = `${petName} kayıp! Gördüyseniz lütfen bu bağlantıdan haber verin: ${url}`;
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      <a
+        href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#25D366] px-4 py-2 text-sm font-semibold text-stone-950 transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+      >
+        WhatsApp&apos;ta paylaş<span className="sr-only"> (yeni sekmede)</span>
+      </a>
+      <CopyLinkButton url={url} />
     </div>
   );
 }

@@ -6,6 +6,8 @@ const caseTone: Record<CaseStatus, string> = {
   Open: "bg-amber-100 text-amber-900",
   Found: "bg-emerald-100 text-emerald-900",
   Closed: "bg-stone-200 text-stone-700",
+  Archived: "bg-stone-200 text-stone-700",
+  Removed: "bg-red-100 text-red-900",
 };
 
 const sightingTone: Record<SightingStatus, string> = {

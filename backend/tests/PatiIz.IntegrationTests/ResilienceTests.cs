@@ -80,24 +80,10 @@ public sealed class ResilienceTests(ContainersFixture containers)
         await using (var first = new PatiIzApiFactory(containers))
         {
             var owner = await ApiClient.RegisteredOwnerAsync(first);
-            var raw = first.CreateClient(new() { HandleCookies = false });
-            var csrf = await raw.GetAsync("/api/auth/csrf");
-            var csrfCookie = csrf.Headers.GetValues("Set-Cookie").First().Split(';')[0];
-            var token = (await csrf.Content.ReadFromJsonAsync<CsrfTokenResponse>(ApiClient.Json))!.Token;
-
-            using var login = new HttpRequestMessage(HttpMethod.Post, "/api/auth/register")
-            {
-                Content = JsonContent.Create(new RegisterRequest($"restart-{Guid.NewGuid():N}@example.com", "gizliSifre1")),
-            };
-            login.Headers.Add("Cookie", csrfCookie);
-            login.Headers.Add("X-XSRF-TOKEN", token);
-            var response = await raw.SendAsync(login);
-            response.EnsureSuccessStatusCode();
-            authCookie = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("patiiz.auth=")).Split(';')[0];
-            Assert.NotNull(owner);
+            authCookie = owner.AuthCookie!;
         }
 
-        // Yeni süreç = yeni bellek; anahtarlar veritabanından okunur.
+        // Yeni süreç = yeni bellek; Data Protection anahtarları ve oturum kaydı veritabanından okunur.
         await using var second = new PatiIzApiFactory(containers);
         var client = second.CreateClient(new() { HandleCookies = false });
         using var me = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");

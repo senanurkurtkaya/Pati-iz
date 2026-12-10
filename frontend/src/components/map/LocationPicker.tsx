@@ -53,9 +53,14 @@ export function LocationPicker({
   }
 
   return (
-    <fieldset id={id} className="flex flex-col gap-2" aria-describedby={`${id}-help`}>
+    <fieldset
+      id={id}
+      className="flex flex-col gap-2"
+      data-invalid={error ? "true" : undefined}
+      aria-describedby={error || geoError ? `${id}-help ${id}-error` : `${id}-help`}
+    >
       <legend className="text-sm font-medium text-stone-800">{label}</legend>
-      <p id={`${id}-help`} className="text-xs text-stone-500">
+      <p id={`${id}-help`} className="text-xs text-stone-600">
         {help}
       </p>
       <Map
@@ -75,7 +80,7 @@ export function LocationPicker({
             : "Henüz konum seçilmedi."}
         </span>
       </div>
-      {(error || geoError) && <p className="text-xs font-medium text-red-700">{error ?? geoError}</p>}
+      {(error || geoError) && <p id={`${id}-error`} className="text-xs font-medium text-red-800">{error ?? geoError}</p>}
     </fieldset>
   );
 }

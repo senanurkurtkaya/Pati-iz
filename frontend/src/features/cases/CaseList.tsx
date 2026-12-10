@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LocalTime } from "@/components/LocalTime";
-import { Alert, Button, Card, Spinner } from "@/components/ui";
+import { ChevronRight, PawPrint, Plus } from "lucide-react";
+import { Alert, Button, ButtonLink, EmptyState, Loading, PageHeader } from "@/components/ui";
 import { ApiError, apiFetch } from "@/lib/api";
 import { speciesLabel } from "@/lib/format";
 import type { OwnerCase } from "@/lib/types";
@@ -28,16 +29,16 @@ export function CaseList() {
   }, [load]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-stone-900">Vakalarım</h1>
-        <Link
-          href="/panel/vakalar/yeni"
-          className="inline-flex min-h-11 items-center rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white hover:bg-amber-700"
-        >
-          + Yeni ilan
-        </Link>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="İlanlarım"
+        description="İhbarları inceleyin, ilanı güncelleyin, bulunduğunda kapatın."
+        actions={
+          <ButtonLink href="/panel/vakalar/yeni">
+            <Plus aria-hidden className="size-4" strokeWidth={2.5} /> Yeni ilan
+          </ButtonLink>
+        }
+      />
 
       {error && (
         <Alert>
@@ -48,17 +49,16 @@ export function CaseList() {
         </Alert>
       )}
 
-      {!cases && !error && (
-        <div className="flex items-center gap-2 py-10 text-stone-500" role="status">
-          <Spinner /> Yükleniyor…
-        </div>
-      )}
+      {!cases && !error && <Loading />}
 
       {cases?.length === 0 && (
-        <Card>
-          <p className="text-stone-700">Henüz bir ilanınız yok.</p>
-          <p className="mt-1 text-sm text-stone-500">Kaybolan dostunuz için ilk ilanı açın ve bağlantıyı paylaşın.</p>
-        </Card>
+        <EmptyState
+          icon={<PawPrint className="size-7" />}
+          title="Henüz bir ilanınız yok"
+          action={<ButtonLink href="/panel/vakalar/yeni">İlk ilanı aç</ButtonLink>}
+        >
+          Kaybolan dostunuz için ilan açın ve bağlantıyı mahalle gruplarında paylaşın.
+        </EmptyState>
       )}
 
       <ul className="flex flex-col gap-3">
@@ -66,33 +66,34 @@ export function CaseList() {
           <li key={c.id}>
             <Link
               href={`/panel/vakalar/${c.id}`}
-              className="flex items-center gap-4 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-stone-200 hover:ring-amber-400"
+              className="group flex items-center gap-4 rounded-3xl bg-white p-3 pr-4 shadow-card ring-1 ring-stone-200/80 transition hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
             >
               {c.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- API'den akıtılan görsel
-                <img src={c.photoUrl} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+                <img src={c.photoUrl} alt="" className="size-20 shrink-0 rounded-2xl object-cover" />
               ) : (
-                <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-2xl" aria-hidden>
+                <div className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-50 to-orange-100 text-3xl" aria-hidden>
                   {c.species === "Cat" ? "🐈" : "🐕"}
                 </div>
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-semibold text-stone-900">{c.petName}</span>
+                  <span className="truncate text-lg font-bold text-stone-900 group-hover:text-amber-800">{c.petName}</span>
                   <CaseStatusBadge status={c.status} />
                 </div>
                 <p className="truncate text-sm text-stone-600">
                   {speciesLabel[c.species]} · {c.areaName}
                 </p>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-stone-600">
                   Son görülme: <LocalTime value={c.lastSeenAtUtc} />
                 </p>
               </div>
               {c.pendingSightingCount > 0 && (
-                <span className="shrink-0 rounded-full bg-sky-600 px-2.5 py-1 text-xs font-bold text-white">
-                  {c.pendingSightingCount} yeni
+                <span className="shrink-0 rounded-full bg-sky-700 px-2.5 py-1 text-xs font-bold text-white">
+                  {c.pendingSightingCount} yeni ihbar
                 </span>
               )}
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-stone-400 transition group-hover:translate-x-0.5 group-hover:text-amber-700" />
             </Link>
           </li>
         ))}
