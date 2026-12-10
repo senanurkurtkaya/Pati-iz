@@ -1,16 +1,16 @@
-import Link from "next/link";
+import { Compass } from "lucide-react";
+import { ButtonLink, EmptyState } from "@/components/ui";
 
 export default function NotFound() {
   return (
-    <div className="flex flex-col items-center gap-3 py-16 text-center">
-      <p className="text-5xl" aria-hidden>
-        🐾
-      </p>
-      <h1 className="text-2xl font-bold text-stone-900">Sayfa bulunamadı</h1>
-      <p className="text-stone-600">Bağlantı hatalı olabilir ya da ilan kaldırılmış olabilir.</p>
-      <Link href="/" className="font-semibold text-amber-700 underline">
-        Ana sayfaya dön
-      </Link>
+    <div className="mx-auto max-w-xl py-8">
+      <EmptyState
+        icon={<Compass className="size-7" />}
+        title="Sayfa bulunamadı"
+        action={<ButtonLink href="/kayiplar">Kayıp ilanlarına göz at</ButtonLink>}
+      >
+        Bağlantı hatalı olabilir ya da ilan kaldırılmış olabilir.
+      </EmptyState>
     </div>
   );
 }

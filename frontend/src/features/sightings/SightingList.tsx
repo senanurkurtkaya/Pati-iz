@@ -57,7 +57,10 @@ function SightingItem({
     }
   }
 
-  const mapsUrl = `https://www.openstreetmap.org/?mlat=${sighting.location.latitude}&mlon=${sighting.location.longitude}#map=18/${sighting.location.latitude}/${sighting.location.longitude}`;
+  const loc = sighting.location;
+  const mapsUrl = loc
+    ? `https://www.openstreetmap.org/?mlat=${loc.latitude}&mlon=${loc.longitude}#map=18/${loc.latitude}/${loc.longitude}`
+    : null;
 
   return (
     <li
@@ -80,11 +83,23 @@ function SightingItem({
             </span>
           </div>
           {sighting.note && <p className="mt-1 whitespace-pre-line text-sm text-stone-800">{sighting.note}</p>}
-          <p className="mt-1 text-xs text-stone-500">
-            Konum: {formatCoordinate(sighting.location.latitude)}, {formatCoordinate(sighting.location.longitude)} ·{" "}
-            <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="underline">
-              haritada aç
-            </a>{" "}
+          {sighting.reporterContact && (
+            <p className="mt-1 text-sm text-stone-800">
+              İletişim: <span className="font-medium">{sighting.reporterContact}</span>{" "}
+              <span className="text-xs text-stone-600">(ihbarcı paylaşmaya onay verdi)</span>
+            </p>
+          )}
+          <p className="mt-1 text-xs text-stone-600">
+            {loc && mapsUrl ? (
+              <>
+                Konum: {formatCoordinate(loc.latitude)}, {formatCoordinate(loc.longitude)} ·{" "}
+                <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                  haritada aç
+                </a>
+              </>
+            ) : (
+              <>Konum saklama süresi dolduğu için silindi</>
+            )}{" "}
             · Gönderim: <LocalTime value={sighting.createdAtUtc} />
           </p>
         </div>

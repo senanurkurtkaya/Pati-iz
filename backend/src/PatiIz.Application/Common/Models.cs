@@ -7,6 +7,9 @@ public sealed record GeoPointModel(double Latitude, double Longitude)
 {
     /// <summary>NTS noktası: X = boylam, Y = enlem. Sorgunun son projeksiyonunda istemci tarafında çalışır.</summary>
     public static GeoPointModel From(NetTopologySuite.Geometries.Point point) => new(point.Y, point.X);
+
+    public static GeoPointModel? FromNullable(NetTopologySuite.Geometries.Point? point) =>
+        point is null ? null : From(point);
 }
 
 /// <summary>Sahibin panelinde görünen vaka.</summary>
@@ -22,9 +25,19 @@ public sealed record OwnerCaseModel(
     CaseStatus Status,
     DateTime CreatedAtUtc,
     DateTime? ClosedAtUtc,
-    bool HasPhoto,
+    Guid? PhotoId,
     int SightingCount,
-    int PendingSightingCount);
+    int PendingSightingCount,
+    bool NotifyOnNewSightings,
+    uint Version,
+    bool ListedPublicly,
+    string? ContactPhone,
+    string? ContactEmail,
+    long ViewCount,
+    /// <summary>Açık ilan bu tarihte arşive alınır (sahip "hâlâ arıyorum" derse ertelenir).</summary>
+    DateTime? ArchiveDueAtUtc,
+    /// <summary>Moderatör kaldırdıysa gerekçesi (sahibe gösterilir).</summary>
+    string? RemovalReason);
 
 /// <summary>
 /// Herkese açık vaka görünümü. Bilerek OwnerId, e-posta, tam konum ve ihbar bilgisi içermez.
@@ -40,16 +53,25 @@ public sealed record PublicCaseModel(
     int ApproximateRadiusMeters,
     CaseStatus Status,
     DateTime? ClosedAtUtc,
-    bool HasPhoto);
+    Guid? PhotoId,
+    long ViewCount,
+    bool HasContact);
 
-/// <summary>Yalnızca vaka sahibine gösterilen ihbar (tam konum dahil).</summary>
+public sealed record PublicContactModel(string? Phone, string? Email);
+
+/// <summary>
+/// Yalnızca vaka sahibine gösterilen ihbar: tam konum ve ihbarcının (rızayla verdiği) iletişim bilgisi dahil.
+/// Saklama süresi dolan alanlar null döner.
+/// </summary>
 public sealed record SightingModel(
     Guid Id,
     DateTime SeenAtUtc,
-    GeoPointModel Location,
+    GeoPointModel? Location,
     string? Note,
     SightingStatus Status,
     DateTime CreatedAtUtc,
-    bool HasPhoto);
+    bool HasPhoto,
+    string? ReporterContact,
+    DateTime? LocationErasedAtUtc);
 
 public sealed record MediaContent(Stream Content, string ContentType, long? Length);

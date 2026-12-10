@@ -1,13 +1,15 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using PatiIz.Application.Abstractions;
-using PatiIz.Infrastructure.Identity;
+using PatiIz.Application.Outbox;
+using PatiIz.Infrastructure.Email;
+using PatiIz.Infrastructure.Outbox;
+using PatiIz.Infrastructure.Keycloak;
 using PatiIz.Infrastructure.Imaging;
 using PatiIz.Infrastructure.Persistence;
 using PatiIz.Infrastructure.Storage;
@@ -34,20 +36,19 @@ public static class DependencyInjection
             .SetApplicationName("PatiIz")
             .PersistKeysToDbContext<AppDbContext>();
 
-        services.AddIdentityCore<AppUser>(options =>
-            {
-                options.User.RequireUniqueEmail = true;
-                options.Password.RequiredLength = 8;
-                options.Password.RequireNonAlphanumeric = false;
-                options.Password.RequireUppercase = false;
-                options.Password.RequireLowercase = true;
-                options.Password.RequireDigit = true;
-                options.Lockout.MaxFailedAccessAttempts = 10;
-                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
-            })
-            .AddEntityFrameworkStores<AppDbContext>()
-            .AddSignInManager()
-            .AddDefaultTokenProviders();
+        // Kimlik Keycloak'ta. Uygulama yalnız hesap silme için Admin API'yi çağırır (API ve worker).
+        services.AddOptions<KeycloakAdminOptions>()
+            .Bind(configuration.GetSection(KeycloakAdminOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<KeycloakAdminTokenCache>();
+        services.AddHttpClient<IIdentityProviderAccountDeleter, KeycloakAccountDeleter>(c => c.Timeout = TimeSpan.FromSeconds(15));
+
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+        services.Configure<OutboxOptions>(configuration.GetSection(OutboxOptions.SectionName));
+        services.AddSingleton<OutboxProcessor>();
 
         services.AddOptions<StorageOptions>()
             .Bind(configuration.GetSection(StorageOptions.SectionName))

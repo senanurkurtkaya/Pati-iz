@@ -9,7 +9,7 @@ public sealed class SearchCaseTests
     private static readonly DateTime Now = new(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
 
     public static SearchCase NewCase() => SearchCase.Open(
-        Guid.NewGuid(), Guid.NewGuid(), "  Pamuk ", Species.Cat, "Beyaz, mavi tasmalı",
+        Guid.NewGuid(), "kc-sub-1", "  Pamuk ", Species.Cat, "Beyaz, mavi tasmalı",
         Now.AddHours(-3), GeoLocation.Create(40.98765, 29.02543), "Kadıköy, Moda", Now);
 
     [Fact]
@@ -26,9 +26,9 @@ public sealed class SearchCaseTests
     [Fact]
     public void Open_rejects_future_last_seen_and_missing_name()
     {
-        Assert.Throws<DomainRuleException>(() => SearchCase.Open(Guid.NewGuid(), Guid.NewGuid(), "Pamuk", Species.Cat,
+        Assert.Throws<DomainRuleException>(() => SearchCase.Open(Guid.NewGuid(), "kc-sub-1", "Pamuk", Species.Cat,
             null, Now.AddHours(1), GeoLocation.Create(41, 29), "Moda", Now));
-        Assert.Throws<DomainRuleException>(() => SearchCase.Open(Guid.NewGuid(), Guid.NewGuid(), "  ", Species.Dog,
+        Assert.Throws<DomainRuleException>(() => SearchCase.Open(Guid.NewGuid(), "kc-sub-1", "  ", Species.Dog,
             null, Now, GeoLocation.Create(41, 29), "Moda", Now));
     }
 

@@ -101,7 +101,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   if (!res.ok) throw await toApiError(res);
-  if (res.status === 204) return undefined as T;
+  // 202/204 ve gövdesiz yanıtlar: okunacak JSON yok.
+  if (res.status === 204 || !(res.headers.get("content-type") ?? "").includes("json")) return undefined as T;
   return (await res.json()) as T;
 }
 
@@ -115,4 +116,8 @@ export function postJson<T>(path: string, body: unknown, method = "POST"): Promi
 
 export function postForm<T>(path: string, form: FormData): Promise<T> {
   return apiFetch<T>(path, { method: "POST", body: form });
+}
+
+export function putForm<T>(path: string, form: FormData): Promise<T> {
+  return apiFetch<T>(path, { method: "PUT", body: form });
 }

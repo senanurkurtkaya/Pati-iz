@@ -7,6 +7,13 @@ x-minio-image: &minio-image
   # derlediği imaj digest ile sabitlendi (içinde `mc` istemcisi de var).
   image: cgr.dev/chainguard/minio@sha256:a297e7c5e7f9f28dc7915cccf952f9a0acda26a1e22f667a502b1c751eee7096
 
+# Hesap silme için Keycloak Admin API (API ve worker; yalnız manage-users yetkili service account).
+x-keycloak-admin-env: &keycloak-admin-env
+  KeycloakAdmin__BaseUrl: http://keycloak:8080
+  KeycloakAdmin__Realm: pati-iz
+  KeycloakAdmin__ClientId: pati-iz-account-admin
+  KeycloakAdmin__ClientSecret: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+
 services:
   postgres:
     image: postgis/postgis:17-3.5
@@ -25,6 +32,92 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+
+  # Keycloak'ın ayrı rolünü ve veritabanını oluşturup çıkar. Tekrar çalıştırmak güvenlidir.
+  postgres-init:
+    image: postgis/postgis:17-3.5
+    entrypoint: ["/bin/sh", "/init/init-keycloak.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:?KEYCLOAK_DB_USER tanımlı değil}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD tanımlı değil}
+    volumes:
+      - ./postgres/init-keycloak.sh:/init/init-keycloak.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Kimlik sağlayıcı. Tarayıcı Keycloak'a http://localhost:58080 ile, API ve worker ise servis adıyla
+  # (backchannel) erişir; token'lardaki issuer her iki yolda da tarayıcının gördüğü adrestir.
+  # start-dev yalnız yerel geliştirme içindir (production profili deploy kararından sonra eklenecek).
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?KEYCLOAK_ADMIN_USER tanımlı değil}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD tanımlı değil}
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:58080}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Realm dosyasındaki ${...} yer tutucuları (yalnız ilk içe aktarımda okunur).
+      PATIIZ_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      PATIIZ_BFF_CLIENT_SECRET: ${KEYCLOAK_BFF_CLIENT_SECRET:?KEYCLOAK_BFF_CLIENT_SECRET tanımlı değil}
+      PATIIZ_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?KEYCLOAK_ADMIN_CLIENT_SECRET tanımlı değil}
+      PATIIZ_ADMIN_PORTAL_BASE_URL: ${ADMIN_PORTAL_BASE_URL:-http://localhost:3001}
+      PATIIZ_ADMIN_PORTAL_CLIENT_SECRET: ${KEYCLOAK_ADMIN_PORTAL_CLIENT_SECRET:?KEYCLOAK_ADMIN_PORTAL_CLIENT_SECRET tanımlı değil}
+      KC_SMTP_HOST: ${KEYCLOAK_SMTP_HOST:-mailpit}
+      KC_SMTP_PORT: ${KEYCLOAK_SMTP_PORT:-1025}
+      KC_SMTP_FROM: ${EMAIL_FROM_ADDRESS:-bildirim@pati-iz.local}
+      KC_SMTP_AUTH: ${KEYCLOAK_SMTP_AUTH:-false}
+      KC_SMTP_USER: ${SMTP_USERNAME:-}
+      KC_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      KC_SMTP_STARTTLS: ${KEYCLOAK_SMTP_STARTTLS:-false}
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-58080}:8080"
+    volumes:
+      - ./keycloak/pati-iz-realm.json:/opt/keycloak/data/import/pati-iz-realm.json:ro
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      # İmajda curl yok; yönetim portundaki /health/ready'ye bash ile istek atılır.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # Ortama bağlı Keycloak ayarları (Google ile giriş). Tekrar çalıştırmak güvenlidir.
+  keycloak-config:
+    image: quay.io/keycloak/keycloak:26.8.2
+    entrypoint: ["/bin/bash", "/init/configure.sh"]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      ADMIN_PORTAL_BASE_URL: ${ADMIN_PORTAL_BASE_URL:-http://localhost:3001}
+      ADMIN_PORTAL_CLIENT_SECRET: ${KEYCLOAK_ADMIN_PORTAL_CLIENT_SECRET}
+      MODERATOR_EMAIL: ${MODERATOR_EMAIL:-}
+      MODERATOR_PASSWORD: ${MODERATOR_PASSWORD:-}
+    volumes:
+      - ./keycloak/configure.sh:/init/configure.sh:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
 
   minio:
     <<: *minio-image
@@ -63,10 +156,28 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Yerel SMTP yakalayıcı: uygulamanın gönderdiği tüm e-postalar http://localhost:58025 adresinde görünür.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "2000"
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-58025}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-51025}:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   api:
     build:
       context: ../backend
       dockerfile: Dockerfile
+      target: api
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -84,6 +195,18 @@ services:
       Http__RequireHttps: ${HTTP_REQUIRE_HTTPS:-true}
       RateLimiting__SightingPermitLimit: ${SIGHTING_RATE_LIMIT:-5}
       RateLimiting__SightingWindowMinutes: ${SIGHTING_RATE_WINDOW_MINUTES:-10}
+      # OIDC (BFF): gizli istemci, authorization code + PKCE. Issuer tarayıcının gördüğü adres;
+      # metadata ve token uçları servis adıyla (backchannel) okunur.
+      Auth__Authority: ${KEYCLOAK_PUBLIC_URL:-http://localhost:58080}/realms/pati-iz
+      Auth__MetadataAddress: http://keycloak:8080/realms/pati-iz/.well-known/openid-configuration
+      Auth__ClientId: pati-iz-bff
+      Auth__ClientSecret: ${KEYCLOAK_BFF_CLIENT_SECRET}
+      Auth__RequireHttpsMetadata: "false"
+      App__PublicBaseUrl: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      AdminPortal__PublicBaseUrl: ${ADMIN_PORTAL_BASE_URL:-http://localhost:3001}
+      AdminPortal__ClientId: pati-iz-admin-portal
+      AdminPortal__ClientSecret: ${KEYCLOAK_ADMIN_PORTAL_CLIENT_SECRET}
+      <<: *keycloak-admin-env
     ports:
       # Geliştiricinin API'yi doğrudan incelemesi için.
       - "127.0.0.1:${API_PORT:-5080}:8080"
@@ -92,11 +215,52 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 12
+      start_period: 20s
+
+  # Arka plan işleri: outbox (bildirim e-postaları, depo silmeleri) ve veri yaşam döngüsü.
+  # Migration'ları API uygular; worker API sağlıklı olduktan sonra başlar. Birden fazla örnek çalıştırmak güvenlidir
+  # (FOR UPDATE SKIP LOCKED).
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Storage__ServiceUrl: http://minio:9000
+      Storage__Bucket: ${MINIO_BUCKET}
+      Storage__AccessKey: ${MINIO_APP_ACCESS_KEY}
+      Storage__SecretKey: ${MINIO_APP_SECRET_KEY}
+      # Sağlayıcı yalnız bu ayarlarla seçilir (Mailpit, Resend, Postmark, SES SMTP …).
+      Email__Host: ${SMTP_HOST:-mailpit}
+      Email__Port: ${SMTP_PORT:-1025}
+      Email__Security: ${SMTP_SECURITY:-None}
+      Email__Username: ${SMTP_USERNAME:-}
+      Email__Password: ${SMTP_PASSWORD:-}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-bildirim@pati-iz.local}
+      App__PublicBaseUrl: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      Notifications__DigestWindowMinutes: ${NOTIFICATION_DIGEST_MINUTES:-15}
+      <<: *keycloak-admin-env
+    depends_on:
+      api:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      # Outbox döngüsü her turda kalp atışı dosyasını yeniler.
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/patiiz-worker.heartbeat -mmin -2 2>/dev/null)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 4
       start_period: 20s
 
   frontend:
@@ -109,6 +273,27 @@ services:
       API_INTERNAL_URL: http://api:8080
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # Yönetim portalı (moderatörler). Yalnız /api/admin/* uçlarını API'ye iletir; ayrı Keycloak istemcisi ve çerez.
+  admin-portal:
+    build:
+      context: ../admin-portal
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:8080
+      PUBLIC_SITE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:${ADMIN_PORTAL_PORT:-3001}:3000"
     depends_on:
       api:
         condition: service_healthy

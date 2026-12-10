@@ -10,7 +10,7 @@ import type { LeafletMapProps } from "./LeafletMap";
 const LeafletMap = dynamic(() => import("./LeafletMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center bg-stone-100 text-sm text-stone-500" role="status">
+    <div className="flex h-full w-full items-center justify-center bg-stone-100 text-sm text-stone-600" role="status">
       Harita yükleniyor…
     </div>
   ),

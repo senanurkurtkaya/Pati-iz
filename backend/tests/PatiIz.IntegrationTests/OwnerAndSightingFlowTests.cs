@@ -94,7 +94,7 @@ public sealed class OwnerAndSightingFlowTests(ContainersFixture containers) : IA
         var sightings = await owner.Http.GetFromJsonAsync<SightingResponse[]>(
             $"/api/cases/{ownerCase.Id}/sightings", ApiClient.Json);
         var sighting = Assert.Single(sightings!);
-        Assert.Equal(40.9901, sighting.Location.Latitude);
+        Assert.Equal(40.9901, sighting.Location!.Latitude);
         Assert.Equal(29.0281, sighting.Location.Longitude);
         Assert.Equal(SightingStatus.Pending, sighting.Status);
         Assert.Equal("Moda sahilinde, bir bankın altında gördüm", sighting.Note);
@@ -212,26 +212,16 @@ public sealed class OwnerAndSightingFlowTests(ContainersFixture containers) : IA
     }
 
     [Fact]
-    public async Task Login_logout_and_wrong_password()
+    public async Task Wrong_password_at_keycloak_gives_no_session()
     {
-        var client = await ApiClient.CreateAsync(_factory);
-        var email = $"giris-{Guid.NewGuid():N}@example.com";
-        (await client.Http.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, "gizliSifre1"))).EnsureSuccessStatusCode();
-        await client.RefreshCsrfAsync();
-        Assert.Equal(HttpStatusCode.NoContent, (await client.Http.PostAsync("/api/auth/logout", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.Http.GetAsync("/api/auth/me")).StatusCode);
-
-        await client.RefreshCsrfAsync();
-        var wrong = await client.Http.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "yanlisSifre9"));
-        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
-
-        var ok = await client.Http.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "gizliSifre1"));
-        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.Http.GetAsync("/api/auth/me")).StatusCode);
-
+        var owner = await ApiClient.RegisteredOwnerAsync(_factory);
         var other = await ApiClient.CreateAsync(_factory);
-        var duplicate = await other.Http.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, "gizliSifre1"));
-        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+        var wrong = await KeycloakTestClient.BrowserLoginAsync(other, owner.Email, "yanlisSifre9");
+
+        Assert.False(wrong.Succeeded);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await other.Http.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.Http.GetAsync("/api/auth/me")).StatusCode);
     }
 
     [Fact]

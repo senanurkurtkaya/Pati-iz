@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using PatiIz.Api.Http;
@@ -22,7 +20,7 @@ var requireHttps = config.GetValue("Http:RequireHttps", true);
 
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = UploadLimits.DefaultRequestBytes);
 
-builder.Services.AddApplication();
+builder.Services.AddApplication(config);
 builder.Services.AddInfrastructure(config);
 
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
@@ -41,22 +39,9 @@ builder.Services.AddAntiforgery(o =>
 builder.Services.AddControllers(o => o.Filters.Add<AntiforgeryFilter>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
-builder.Services.ConfigureApplicationCookie(o =>
-{
-    o.Cookie.Name = "patiiz.auth";
-    o.Cookie.HttpOnly = true;
-    o.Cookie.SameSite = SameSiteMode.Lax;
-    o.Cookie.SecurePolicy = secureCookies ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
-    o.ExpireTimeSpan = TimeSpan.FromDays(14);
-    o.SlidingExpiration = true;
-    // API asla HTML login sayfasına yönlendirmez; durum kodu döner, gövdeyi ProblemDetails doldurur.
-    o.Events = new CookieAuthenticationEvents
-    {
-        OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; },
-        OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; },
-    };
-});
+// Kimlik: Keycloak (OIDC, BFF). Ayrıntılar ve gerekçe: Http/AuthSetup.cs
+builder.Services.AddPatiIzAuthentication(config);
+builder.Services.AddPatiIzAdminAuthentication(config);
 builder.Services.AddAuthorization();
 builder.Services.AddPatiIzRateLimiting(config);
 
